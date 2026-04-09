@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>RAG Parameter Guide</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 950px; margin: 24px auto; padding: 0 16px; line-height: 1.5; }
+    h1, h2 { color: #0f172a; }
+    .card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+    code { background: #eef2ff; padding: 2px 6px; border-radius: 5px; }
+  </style>
+</head>
+<body>
+<h1>RAG Parameter Guide (Detailed)</h1>
+<p>This page explains each UI parameter, what it controls, and practical tuning advice.</p>
+
+<h2>Storage and ingestion parameters</h2>
+<div class="card"><b>Store</b>: Chooses retrieval backend. <code>in-memory</code> is simple/demo-oriented; <code>oracle</code> is for persistent enterprise usage with Oracle DB.</div>
+<div class="card"><b>Title</b>: Friendly display name for the doc; helps readability in citations/UI.</div>
+<div class="card"><b>Category</b>: Metadata label used for filtering (e.g., <code>basics</code>, <code>advanced</code>, <code>support</code>).</div>
+<div class="card"><b>Chunk Size</b>: Maximum chunk length before splitting. Trade-off: larger chunks preserve context but can lower retrieval precision.</div>
+<div class="card"><b>Chunk Overlap</b>: Repeated text across neighboring chunks to avoid context loss at chunk boundaries.</div>
+
+<h2>Retrieval and ranking parameters</h2>
+<div class="card"><b>Top K</b>: Number of final chunks used as context. Higher K boosts recall but can increase noise/token cost.</div>
+<div class="card"><b>Query Expansion</b>: Generates multiple query variants to improve recall and handle ambiguity/synonyms.</div>
+<div class="card"><b>Rerank Alpha</b>: Hybrid score weight. Near <code>1.0</code> favors base retrieval score; lower values increase lexical influence in reranking.</div>
+<div class="card"><b>Select Sources</b>: Scope-limits query to selected docs; useful for per-document validation and comparisons.</div>
+<div class="card"><b>Metadata Filter Category</b>: Restricts candidates by metadata before final context assembly.</div>
+
+<h2>Grounded answer and evaluation parameters</h2>
+<div class="card"><b>Include Citations</b>: Adds chunk/source evidence in response, improving trust and debuggability.</div>
+<div class="card"><b>Expected Answer</b>: Golden reference answer used for evaluation (faithfulness proxy in this demo).</div>
+<div class="card"><b>Relevant Sources</b>: Ground-truth source docs (comma-separated) used to compute retrieval metrics.</div>
+
+<h2>Metric definitions shown in UI</h2>
+<div class="card"><b>Precision@K</b>: Relevant retrieved docs / retrieved docs in top-K.</div>
+<div class="card"><b>Recall@K</b>: Relevant retrieved docs / all relevant docs.</div>
+<div class="card"><b>MRR</b>: Reciprocal rank of first relevant result (higher is better).</div>
+<div class="card"><b>Faithfulness Proxy</b>: Lexical overlap between expected and generated answer (demo heuristic, not a full factual verifier).</div>
+
+<p><a href="/">← Back to RAG UI</a></p>
+</body>
+</html>

@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Spring AI RAG Console</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; background: #f8fafc; color: #111827; }
+    h2 { margin-top: 28px; }
+    .card { background: #fff; padding: 16px; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); margin-bottom: 16px; }
+    label { display: block; margin-top: 8px; font-weight: 600; }
+    input, select, textarea, button { margin-top: 4px; padding: 8px; width: 100%; box-sizing: border-box; }
+    button { width: auto; cursor: pointer; margin-right: 8px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .small { font-size: 12px; color: #4b5563; }
+    pre { background: #0b1020; color: #d1e7ff; padding: 12px; border-radius: 8px; overflow-x: auto; }
+    .label-row { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-weight: 600; }
+    .label-row label { margin-top: 0; font-weight: 600; }
+    .tip { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: #e5e7eb; color: #111827; font-size: 12px; cursor: help; }
+    .tip .tiptext { visibility: hidden; opacity: 0; transition: opacity .15s; position: absolute; left: 24px; top: -6px; width: 300px; background: #111827; color: #fff; text-align: left; padding: 8px; border-radius: 6px; z-index: 10; font-size: 12px; font-weight: normal; }
+    .tip:hover .tiptext { visibility: visible; opacity: 1; }
+  </style>
+</head>
+<body>
+<h1>Spring AI RAG Web UI</h1>
+<p class="small">Hover over labels to see parameter definitions. For complete theory, open <a href="/help.html" target="_blank">RAG Parameter Guide</a>.</p>
+<p class="small"><a href="/vector-db-console.html" target="_blank">Open Vector DB Console</a> (query directly on in-memory/oracle stored chunks)</p>
+
+<div class="card">
+  <h2>1) Upload & Ingest Document</h2>
+  <label>File</label><input id="file" type="file"/>
+  <div class="label-row"><label>Title</label><span class="tip">ⓘ<span class="tiptext">Human-readable name for uploaded document. If blank, filename is used.</span></span></div><input id="title" placeholder="Optional title"/>
+  <div class="label-row"><label>Category</label><span class="tip">ⓘ<span class="tiptext">Metadata tag used for retrieval filtering, e.g., basics/advanced/support/legal.</span></span></div><input id="category" value="uploaded"/>
+  <div class="label-row"><label>Embedding Model</label><span class="tip">ⓘ<span class="tiptext">Select embedding model used by ingestion/retrieval configuration metadata.</span></span></div><select id="embeddingModel"></select>
+  <button onclick="uploadDoc()">Upload + Ingest</button>
+  <div id="uploadOut" class="small"></div>
+</div>
+
+<div class="card">
+  <h2>2) RAG Properties</h2>
+  <div class="row">
+    <div>
+      <div class="label-row"><label>Store</label><span class="tip">ⓘ<span class="tiptext">Active retrieval backend. in-memory = quick local demo. oracle = persistent enterprise storage.</span></span></div>
+      <select id="store"><option value="in-memory">in-memory</option><option value="oracle">oracle</option></select>
+      <div class="label-row"><label>Chunk Size</label><span class="tip">ⓘ<span class="tiptext">Max characters per chunk. Larger keeps context, smaller can improve precision.</span></span></div><input id="chunkSize" type="number"/>
+      <div class="label-row"><label>Chunk Overlap</label><span class="tip">ⓘ<span class="tiptext">Characters repeated between adjacent chunks to reduce boundary context loss.</span></span></div><input id="chunkOverlap" type="number"/>
+      <div class="label-row"><label>Top K</label><span class="tip">ⓘ<span class="tiptext">Number of top chunks used for final context. Higher improves recall, may add noise and token cost.</span></span></div><input id="topK" type="number"/>
+    </div>
+    <div>
+      <div class="label-row"><label>Rerank Alpha</label><span class="tip">ⓘ<span class="tiptext">Hybrid reranking weight. Near 1.0 favors retrieval score; lower adds lexical influence.</span></span></div><input id="rerankAlpha" type="number" step="0.1"/>
+      <div class="label-row"><label>Query Expansion</label><span class="tip">ⓘ<span class="tiptext">Generates query variants to improve recall and robustness for ambiguous user questions.</span></span></div><select id="queryExpansion"><option value="true">true</option><option value="false">false</option></select>
+      <div class="label-row"><label>Include Citations</label><span class="tip">ⓘ<span class="tiptext">Adds evidence snippets/source IDs for groundedness and easier debugging.</span></span></div><select id="includeCitations"><option value="true">true</option><option value="false">false</option></select>
+      <div class="label-row"><label>LLM Model</label><span class="tip">ⓘ<span class="tiptext">Select model to use for answer generation. List is fetched from local Ollama tags API.</span></span></div><select id="llmModel"></select>
+      <div id="modelOut" class="small"></div>
+    </div>
+  </div>
+  <button onclick="refreshOllamaModels()">Refresh Ollama Models</button>
+  <button onclick="loadProperties()">Refresh</button>
+  <button onclick="saveProperties()">Save</button>
+  <div id="propOut" class="small"></div>
+</div>
+
+<div class="card">
+  <h2>3) Query Documents</h2>
+  <div class="label-row"><label>Question</label><span class="tip">ⓘ<span class="tiptext">Natural-language query sent to retrieval + generation pipeline.</span></span></div><textarea id="question" rows="3"></textarea>
+  <div class="row">
+    <div>
+      <div class="label-row"><label>Query LLM Model</label><span class="tip">ⓘ<span class="tiptext">Ollama/OpenAI model used for answer generation for this query.</span></span></div>
+      <select id="queryLlmModel"></select>
+    </div>
+    <div>
+      <div class="label-row"><label>Query Embedding Model</label><span class="tip">ⓘ<span class="tiptext">Embedding model used for semantic boost during retrieval for this query.</span></span></div>
+      <select id="queryEmbeddingModel"></select>
+    </div>
+  </div>
+  <div class="label-row"><label>Select Sources (Ctrl/Cmd+Click for multiple)</label><span class="tip">ⓘ<span class="tiptext">If sources selected, retrieval is constrained to those docs. If none selected, all docs are searched.</span></span></div>
+  <select id="sources" multiple size="6" style="height:140px"></select>
+  <div class="label-row"><label>Metadata Filter Category</label><span class="tip">ⓘ<span class="tiptext">Optional metadata filter before final context assembly, e.g., advanced/basics/uploaded.</span></span></div><input id="filterCategory" placeholder="advanced / basics / uploaded"/>
+  <button onclick="askRag()">Ask</button>
+  <pre id="askOut"></pre>
+</div>
+
+<div class="card">
+  <h2>4) Evaluate</h2>
+  <div class="label-row"><label>Expected Answer (golden reference)</label><span class="tip">ⓘ<span class="tiptext">Reference answer used for evaluation comparison (faithfulness proxy).</span></span></div>
+  <textarea id="expected" rows="3"></textarea>
+  <div class="label-row"><label>Relevant Sources (comma separated)</label><span class="tip">ⓘ<span class="tiptext">Ground-truth relevant source names used to compute Precision@K, Recall@K, and MRR.</span></span></div>
+  <input id="relevantSources" placeholder="rag-advanced.md,mydoc.txt"/>
+  <button onclick="evaluateRag()">Evaluate</button>
+  <pre id="evalOut"></pre>
+</div>
+
+<script>
+  const api = '/api/rag';
+
+  async function loadDocuments() {
+    const res = await fetch(`${api}/documents`);
+    const docs = await res.json();
+    const select = document.getElementById('sources');
+    select.innerHTML = '';
+    docs.forEach(d => {
+      const o = document.createElement('option');
+      o.value = d.source;
+      o.textContent = `${d.source} (${d.category}, chunks=${d.chunks})`;
+      select.appendChild(o);
+    });
+  }
+
+  async function uploadDoc() {
+    const file = document.getElementById('file').files[0];
+    if (!file) return alert('Choose file');
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('title', document.getElementById('title').value);
+    fd.append('category', document.getElementById('category').value);
+    const res = await fetch(`${api}/documents/upload`, { method: 'POST', body: fd });
+    document.getElementById('uploadOut').textContent = JSON.stringify(await res.json());
+    await loadDocuments();
+  }
+
+  async function loadProperties() {
+    const p = await (await fetch(`${api}/properties`)).json();
+    store.value = p.store; chunkSize.value = p.chunkSize; chunkOverlap.value = p.chunkOverlap;
+    topK.value = p.topK; rerankAlpha.value = p.rerankAlpha;
+    queryExpansion.value = String(p.queryExpansion); includeCitations.value = String(p.includeCitations);
+    if (p.llmModel) llmModel.value = p.llmModel;
+    if (p.embeddingModel) embeddingModel.value = p.embeddingModel;
+    if (p.llmModel) queryLlmModel.value = p.llmModel;
+    if (p.embeddingModel) queryEmbeddingModel.value = p.embeddingModel;
+  }
+
+  async function loadOllamaModels() {
+    const res = await fetch(`${api}/ollama/models`);
+    const data = await res.json();
+    const llmSel = document.getElementById('llmModel');
+    const embSel = document.getElementById('embeddingModel');
+    const qLlmSel = document.getElementById('queryLlmModel');
+    const qEmbSel = document.getElementById('queryEmbeddingModel');
+    llmSel.innerHTML = '';
+    embSel.innerHTML = '';
+    qLlmSel.innerHTML = '';
+    qEmbSel.innerHTML = '';
+
+    const addOptions = (sel, arr) => {
+      const models = (arr && arr.length) ? arr : [];
+      models.forEach(m => {
+        const o = document.createElement('option');
+        o.value = m;
+        o.textContent = m;
+        sel.appendChild(o);
+      });
+    };
+
+    addOptions(llmSel, data.llmModels);
+    addOptions(embSel, data.embeddingModels);
+    addOptions(qLlmSel, data.llmModels);
+    addOptions(qEmbSel, data.embeddingModels);
+    modelOut.textContent = data.message || 'Models loaded from Ollama';
+  }
+
+  async function saveProperties() {
+    const payload = {
+      store: store.value, chunkSize: Number(chunkSize.value), chunkOverlap: Number(chunkOverlap.value),
+      topK: Number(topK.value), rerankAlpha: Number(rerankAlpha.value),
+      queryExpansion: queryExpansion.value === 'true', includeCitations: includeCitations.value === 'true',
+      llmModel: llmModel.value,
+      embeddingModel: embeddingModel.value
+    };
+    const r = await fetch(`${api}/properties`, {method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
+    propOut.textContent = JSON.stringify(await r.json());
+  }
+
+  async function refreshOllamaModels() {
+    await loadOllamaModels();
+    await loadProperties();
+    modelOut.textContent = `Models refreshed at ${new Date().toLocaleTimeString()}`;
+  }
+
+  function selectedSources() {
+    return Array.from(document.getElementById('sources').selectedOptions).map(o => o.value);
+  }
+
+  async function askRag() {
+    const category = document.getElementById('filterCategory').value;
+    const payload = {
+      question: document.getElementById('question').value,
+      topK: Number(document.getElementById('topK').value || 8),
+      metadataFilters: category ? { category } : {},
+      selectedSources: selectedSources(),
+      llmModel: document.getElementById('queryLlmModel').value,
+      embeddingModel: document.getElementById('queryEmbeddingModel').value
+    };
+    const out = await (await fetch(`${api}/ask`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)})).json();
+    askOut.textContent = JSON.stringify(out, null, 2);
+  }
+
+  async function evaluateRag() {
+    const rel = document.getElementById('relevantSources').value.trim();
+    const payload = {
+      question: document.getElementById('question').value,
+      expectedAnswer: document.getElementById('expected').value,
+      relevantSources: rel ? rel.split(',').map(s=>s.trim()) : [],
+      topK: Number(document.getElementById('topK').value || 8),
+      selectedSources: selectedSources()
+    };
+    const out = await (await fetch(`${api}/evaluate`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)})).json();
+    evalOut.textContent = JSON.stringify(out, null, 2);
+  }
+
+  loadOllamaModels().then(loadProperties);
+  loadDocuments();
+</script>
+</body>
+</html>

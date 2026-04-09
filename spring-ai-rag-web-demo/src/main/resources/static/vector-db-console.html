@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Vector DB Console</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; background: #f8fafc; }
+    .card { background:#fff; padding:16px; border-radius:10px; margin-bottom:14px; box-shadow:0 1px 4px rgba(0,0,0,.08); }
+    input, select, textarea, button { width:100%; padding:8px; margin-top:6px; box-sizing:border-box; }
+    button { width:auto; cursor:pointer; margin-right:8px; }
+    .row { display:grid; grid-template-columns: 1fr 1fr; gap:12px; }
+    .chips button { width:auto; margin:4px 6px 0 0; }
+    pre { background:#0b1020; color:#d1e7ff; padding:12px; border-radius:8px; overflow:auto; }
+    .small { color:#4b5563; font-size:12px; }
+  </style>
+</head>
+<body>
+<h1>Vector DB Console</h1>
+<p class="small">Query what is currently stored in the active vector backend (in-memory / oracle).</p>
+<p><a href="/">← Back to RAG UI</a></p>
+
+<div class="card">
+  <h2>Available Documents</h2>
+  <button onclick="refreshDocs()">Refresh Document List</button>
+  <pre id="docsOut"></pre>
+</div>
+
+<div class="card">
+  <h2>Retrieve from Vector DB</h2>
+  <label>Query</label>
+  <textarea id="query" rows="3" placeholder="e.g., what is an array?"></textarea>
+  <div class="row">
+    <div>
+      <label>Top K</label>
+      <input id="topK" type="number" value="8"/>
+    </div>
+    <div>
+      <label>Category filter (optional)</label>
+      <input id="category" placeholder="advanced / basics / uploaded"/>
+    </div>
+  </div>
+  <label>Select specific sources (optional)</label>
+  <select id="sources" multiple size="7"></select>
+  <button onclick="runRetrieve()">Run Retrieve Query</button>
+  <pre id="retrieveOut"></pre>
+</div>
+
+<div class="card">
+  <h2>Example Queries</h2>
+  <div class="chips">
+    <button onclick="setQ('what is an array')">what is an array</button>
+    <button onclick="setQ('explain linked list vs array')">linked list vs array</button>
+    <button onclick="setQ('what are rag pipeline steps')">rag pipeline steps</button>
+    <button onclick="setQ('how does reranking work')">how reranking works</button>
+    <button onclick="setQ('what is chunk overlap')">what is chunk overlap</button>
+  </div>
+</div>
+
+<div class="card">
+  <h2>SQL Console (Vector DB Tables)</h2>
+  <p class="small">Read-only SELECT queries on <code>RAG_CHUNKS</code>. For safety, only single SELECT is allowed.</p>
+  <label>Row limit</label>
+  <input id="sqlLimit" type="number" value="50"/>
+  <label>SQL</label>
+  <textarea id="sql" rows="5" placeholder="SELECT id, source, title, category FROM rag_chunks"></textarea>
+  <button onclick="runSql()">Run SQL</button>
+  <pre id="sqlOut"></pre>
+  <h3>Sample SQL Queries</h3>
+  <div class="chips">
+    <button onclick="setSql('SELECT id, source, title, category FROM rag_chunks')">List chunks</button>
+    <button onclick="setSql('SELECT source, COUNT(*) AS chunk_count FROM rag_chunks GROUP BY source ORDER BY chunk_count DESC')">Chunk count by source</button>
+    <button onclick="setSql('SELECT category, COUNT(*) AS cnt FROM rag_chunks GROUP BY category ORDER BY cnt DESC')">Chunk count by category</button>
+    <button onclick="setSql('SELECT id, source, SUBSTR(content,1,160) AS snippet FROM rag_chunks')">Preview content</button>
+    <button onclick="setSql(`SELECT * FROM rag_chunks WHERE source = 'rag-basics.md'`)">Filter by source</button>
+  </div>
+</div>
+
+<script>
+  const api = '/api/rag';
+
+  function setQ(q){ document.getElementById('query').value=q; }
+  function setSql(s){ document.getElementById('sql').value=s; }
+
+  async function refreshDocs() {
+    const docs = await (await fetch(`${api}/documents`)).json();
+    const sel = document.getElementById('sources');
+    sel.innerHTML='';
+    docs.forEach(d => {
+      const o = document.createElement('option');
+      o.value = d.source;
+      o.textContent = `${d.source} (${d.category}, chunks=${d.chunks})`;
+      sel.appendChild(o);
+    });
+    document.getElementById('docsOut').textContent = JSON.stringify(docs, null, 2);
+  }
+
+  function selectedSources() {
+    return Array.from(document.getElementById('sources').selectedOptions).map(o => o.value);
+  }
+
+  async function runRetrieve() {
+    const category = document.getElementById('category').value.trim();
+    const payload = {
+      query: document.getElementById('query').value,
+      topK: Number(document.getElementById('topK').value || 8),
+      metadataFilters: category ? { category } : {},
+      selectedSources: selectedSources()
+    };
+    const out = await (await fetch(`${api}/retrieve`, {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)
+    })).json();
+    document.getElementById('retrieveOut').textContent = JSON.stringify(out, null, 2);
+  }
+
+  async function runSql() {
+    const payload = {
+      sql: document.getElementById('sql').value,
+      limit: Number(document.getElementById('sqlLimit').value || 50)
+    };
+    const out = await (await fetch(`${api}/sql`, {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)
+    })).json();
+    document.getElementById('sqlOut').textContent = JSON.stringify(out, null, 2);
+  }
+
+  refreshDocs();
+</script>
+</body>
+</html>
